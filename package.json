@@ -20,7 +20,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "samples:dxf": "tsx scripts/generate-dxf-samples.ts",
-    "samples:sporfelt": "tsx scripts/generate-sporfelt.ts"
+    "samples:sporfelt": "tsx scripts/generate-sporfelt.ts",
+    "mcp": "tsx packages/mcp/src/server.ts"
   },
   "engines": {
     "node": ">=20"
