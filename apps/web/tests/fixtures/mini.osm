@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="test">
+ <bounds minlat="59.9430" minlon="10.8720" maxlat="59.9440" maxlon="10.8736"/>
+ <node id="1" lat="59.9435" lon="10.8728"/>
+ <node id="2" lat="59.9436" lon="10.8734"/>
+ <node id="3" lat="59.9433" lon="10.8724"/>
+ <node id="4" lat="59.9433" lon="10.8727"/>
+ <node id="5" lat="59.9431" lon="10.8727"/>
+ <way id="10"><nd ref="1"/><nd ref="2"/><tag k="railway" v="rail"/></way>
+ <way id="11"><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="3"/><tag k="building" v="yes"/></way>
+</osm>

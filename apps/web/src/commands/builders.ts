@@ -1,5 +1,9 @@
 import {
   type Background,
+  type Zone,
+  type Sketch,
+  type Georef,
+  type ObjectStyle,
   idPrefix,
   isDimension,
   isTrack,
@@ -17,6 +21,7 @@ import {
 } from '@railcad/domain';
 import type { AssemblyPlan, GeometryEngine } from '@railcad/geometry-api';
 import type { Patch } from './patch';
+import type { BuildRef, MagicBuild } from '../magic';
 import { DEFAULT_LAYER_ID, type ProjectLayer } from '@railcad/domain';
 
 /** Rene funksjoner som bygger `Patch` fra gjeldende modell. Ingen tilstand, ingen Vue. */
@@ -230,6 +235,92 @@ export function createTurnout(
   return { patch, id };
 }
 
+/** Ny sone (tomt eller sperret område). */
+export function addZonePatch(zones: readonly Zone[], zone: Zone): Patch {
+  return {
+    label: zone.kind === 'keepout' ? 'Ny sperresone' : 'Nytt tomteområde',
+    objects: {},
+    zones: { before: [...zones], after: [...zones, zone] },
+  };
+}
+
+export function updateZonePatch(
+  zones: readonly Zone[],
+  id: string,
+  change: (z: Zone) => Zone,
+  label: string,
+): Patch | null {
+  const i = zones.findIndex((z) => z.id === id);
+  if (i < 0) return null;
+  const next = change(zones[i] as Zone);
+  if (next === zones[i]) return null;
+  const after = zones.slice();
+  after[i] = next;
+  return { label, objects: {}, zones: { before: [...zones], after } };
+}
+
+export function removeZonePatch(zones: readonly Zone[], id: string): Patch | null {
+  if (!zones.some((z) => z.id === id)) return null;
+  return {
+    label: 'Fjern sone',
+    objects: {},
+    zones: { before: [...zones], after: zones.filter((z) => z.id !== id) },
+  };
+}
+
+/** Setter eller fjerner kartreferansen (georeferering). */
+export function setGeorefPatch(before: Georef | null, after: Georef | null): Patch | null {
+  if (JSON.stringify(before) === JSON.stringify(after)) return null;
+  return {
+    label: after ? 'Sett kartreferanse' : 'Fjern kartreferanse',
+    objects: {},
+    georef: { before, after },
+  };
+}
+
+/** Ny fri skisse. */
+export function addSketchPatch(sketches: readonly Sketch[], sketch: Sketch): Patch {
+  return {
+    label: sketch.kind === 'text' ? 'Ny tekst' : 'Ny skisse',
+    objects: {},
+    sketches: { before: [...sketches], after: [...sketches, sketch] },
+  };
+}
+
+export function updateSketchPatch(
+  sketches: readonly Sketch[],
+  id: string,
+  change: (k: Sketch) => Sketch,
+  label: string,
+): Patch | null {
+  const i = sketches.findIndex((k) => k.id === id);
+  if (i < 0) return null;
+  const next = change(sketches[i] as Sketch);
+  if (next === sketches[i]) return null;
+  const after = sketches.slice();
+  after[i] = next;
+  return { label, objects: {}, sketches: { before: [...sketches], after } };
+}
+
+export function removeSketchPatch(sketches: readonly Sketch[], id: string): Patch | null {
+  if (!sketches.some((k) => k.id === id)) return null;
+  return {
+    label: 'Fjern skisse',
+    objects: {},
+    sketches: { before: [...sketches], after: sketches.filter((k) => k.id !== id) },
+  };
+}
+
+/** Fjerner alle skisser i ett angretrinn. */
+export function clearSketchesPatch(sketches: readonly Sketch[]): Patch | null {
+  if (!sketches.length) return null;
+  return {
+    label: 'Fjern alle skisser',
+    objects: {},
+    sketches: { before: [...sketches], after: [] },
+  };
+}
+
 /** Ny bakgrunn legges øverst i listen (tegnes sist av bakgrunnene). */
 export function addBackgroundPatch(backgrounds: readonly Background[], bg: Background): Patch {
   return {
@@ -336,6 +427,37 @@ export function createCrossing(
     };
   }
   return { patch, id };
+}
+
+// ---------- Stil (farge og tykkelse) ----------
+
+/**
+ * Setter stil på spor, veksler og kryss. `change` slås sammen med eksisterende stil; en egenskap
+ * satt til `undefined` fjernes, og tom stil fjernes helt. `null` nullstiller stilen.
+ */
+export function setStylePatch(
+  objects: readonly RailObject[],
+  ids: ReadonlySet<string>,
+  change: Partial<ObjectStyle> | null,
+): Patch | null {
+  const replacements = new Map<string, RailObject>();
+  for (const o of objects) {
+    if (!ids.has(o.id) || o.type === 'dimension') continue;
+    const merged: ObjectStyle = change === null ? {} : { ...(o.style ?? {}), ...change };
+    for (const k of Object.keys(merged) as Array<keyof ObjectStyle>) {
+      if (merged[k] === undefined) delete merged[k];
+    }
+    const next = { ...o } as RailObject & { style?: ObjectStyle };
+    if (Object.keys(merged).length) next.style = merged;
+    else delete next.style;
+    if (JSON.stringify(next.style ?? null) === JSON.stringify(o.style ?? null)) continue;
+    replacements.set(o.id, next);
+  }
+  return replaceObjects(
+    objects,
+    replacements,
+    change === null ? 'Nullstill stil' : 'Endre farge/tykkelse',
+  );
 }
 
 // ---------- Lås og lag ----------
@@ -550,5 +672,68 @@ export function createAssembly(
     },
     ids: [...idByKey.values()],
     idByKey,
+  };
+}
+
+/**
+ * Magisk blyant: legger inn en `MagicBuild` som ÉN angrebar handling – nye spor og sporveksler,
+ * endret geometri på spor som deles for en veksel, nye koblinger, og eksisterende koblinger flyttet
+ * til porten som nå ligger der (f.eks. enden av et delt spor).
+ */
+export function createMagicBuild(
+  objects: readonly RailObject[],
+  connections: readonly Connection[],
+  build: MagicBuild,
+): { patch: Patch; ids: string[] } {
+  const existing = objects.map((o) => o.id);
+  const idByKey = new Map<string, string>();
+  const entries: Patch['objects'] = {};
+  let index = objects.length;
+  const ids: string[] = [];
+  for (const part of build.parts) {
+    const id = nextId(part.kind === 'turnout' ? 'turnout' : idPrefix('track_segment'), existing);
+    existing.push(id);
+    idByKey.set(part.key, id);
+    ids.push(id);
+    const src =
+      part.kind === 'track' && part.inheritFrom
+        ? objects.find((o) => o.id === part.inheritFrom)
+        : undefined;
+    const object: RailObject =
+      part.kind === 'turnout'
+        ? { id, type: 'turnout', turnout: part.turnout }
+        : {
+            id,
+            type: 'track_segment',
+            geometry: part.track,
+            ...(src?.layerId ? { layerId: src.layerId } : {}),
+            ...(src && 'style' in src && src.style ? { style: src.style } : {}),
+          };
+    entries[id] = { before: null, after: object, index: index++ };
+  }
+  for (const r of build.replace) {
+    const i = objects.findIndex((o) => o.id === r.id);
+    const before = objects[i];
+    if (!before || before.type !== 'track_segment') continue;
+    entries[r.id] = { before, after: { ...before, geometry: r.geometry }, index: i };
+    ids.push(r.id);
+  }
+  const resolve = (ref: BuildRef): { objectId: string; port: PortName } =>
+    'key' in ref
+      ? { objectId: idByKey.get(ref.key) as string, port: ref.port }
+      : { objectId: ref.objectId, port: ref.port };
+  const moved = (end: { objectId: string; port: PortName }) => {
+    const m = build.remap.find((r) => r.from.objectId === end.objectId && r.from.port === end.port);
+    return m ? resolve(m.to) : end;
+  };
+  const after: Connection[] = connections.map((c) => ({ a: moved(c.a), b: moved(c.b) }));
+  for (const l of build.links) after.push({ a: resolve(l.a), b: resolve(l.b) });
+  return {
+    patch: {
+      label: 'Magisk blyant',
+      objects: entries,
+      connections: { before: [...connections], after },
+    },
+    ids,
   };
 }

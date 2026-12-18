@@ -55,6 +55,9 @@ export const useViewStore = defineStore('view', () => {
   const turnoutTypeId = ref('trv-60E1-1:9-R300-EVF');
   /** Valgt bakgrunn i bakgrunnspanelet (for skalering/flytting). */
   const activeBackgroundId = ref<string | null>(null);
+  /** Valgt skisse (fri tegning) og pågående flytting (vises før den lagres ved slipp). */
+  const selectedSketchId = ref<string | null>(null);
+  const sketchDrag = ref<{ id: string; dx: number; dy: number } | null>(null);
   /** Sporkryss: krysningsforhold 1:n og lengde fra M til hver ende (brukerdefinert – ingen åpne norske mål). */
   const crossingRatioN = ref(9);
   const crossingHalfLengthM = ref(17);
@@ -147,6 +150,8 @@ export const useViewStore = defineStore('view', () => {
     crossingSlip,
     crossingSlipRadiusM,
     activeBackgroundId,
+    selectedSketchId,
+    sketchDrag,
     cursor,
     activeSnapKinds,
     grid,

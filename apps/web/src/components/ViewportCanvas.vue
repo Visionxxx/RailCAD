@@ -15,7 +15,14 @@ import type { DimensionLayout, SnapResult } from '@railcad/geometry-api';
 import { geometryEngine as engine } from '../engine';
 import { fmtM } from '../format';
 import { cachedBounds, railPaths, trackPath } from '../rendering/paths';
-import { backgroundMatrix, backgroundWorldCorners, type Background } from '@railcad/domain';
+import { sketchTextBox } from '../tools/pick';
+import {
+  backgroundMatrix,
+  backgroundWorldCorners,
+  type Background,
+  type Zone,
+  type Sketch,
+} from '@railcad/domain';
 import { crossingTitle } from '../crossing-labels';
 import { cachedCrossingLayout, crossingBounds } from '../rendering/crossings';
 import { cachedTurnoutLayout, turnoutBounds } from '../rendering/turnouts';
@@ -171,6 +178,26 @@ const boxRect = computed(() => {
   };
 });
 const matrixOf = (b: Background) => `matrix(${backgroundMatrix(b.placement).join(' ')})`;
+/** Egen farge/tykkelse (fra Egenskaper) på akselinjen; mangler = standard fra stilarket. */
+function axisStyle(id: string): Record<string, string> | undefined {
+  const o = project.byId.get(id);
+  const st = o && o.type !== 'dimension' ? o.style : undefined;
+  if (!st || (!st.color && !st.width)) return undefined;
+  return {
+    ...(st.color ? { stroke: st.color } : {}),
+    ...(st.width ? { 'stroke-width': String(st.width) } : {}),
+  };
+}
+const sketchBox = sketchTextBox;
+function sketchShift(id: string): string | undefined {
+  const d = viewStore.sketchDrag;
+  return d && d.id === id ? `translate(${d.dx} ${d.dy})` : undefined;
+}
+const sketchPath = (k: Sketch) =>
+  k.points.map((p, i) => `${i ? 'L' : 'M'}${+p[0].toFixed(3)} ${+p[1].toFixed(3)}`).join('') +
+  (k.closed ? 'Z' : '');
+const zonePath = (z: Zone) =>
+  z.points.map((p, i) => `${i ? 'L' : 'M'}${+p[0].toFixed(3)} ${+p[1].toFixed(3)}`).join('') + 'Z';
 
 const visibleDims = computed(() => {
   const rect = worldRect.value;
@@ -496,6 +523,25 @@ watch(
           :d="backgroundOutline"
           vector-effect="non-scaling-stroke"
         />
+        <!-- Tomt og sperrede soner (referanse – påvirker ikke valg eller snapping). -->
+        <g
+          v-for="z in project.zones"
+          :key="z.id"
+          pointer-events="none"
+          :data-testid="`zone-${z.id}`"
+          :data-kind="z.kind"
+        >
+          <path
+            :d="zonePath(z)"
+            :fill="z.kind === 'keepout' ? 'rgba(224, 49, 49, 0.30)' : 'rgba(47, 158, 68, 0.07)'"
+            :stroke="z.kind === 'keepout' ? '#e03131' : '#2f9e44'"
+            :stroke-width="z.kind === 'keepout' ? 2 : 2.5"
+            :stroke-dasharray="z.kind === 'allowed' ? '10 6' : undefined"
+            vector-effect="non-scaling-stroke"
+          >
+            <title>{{ z.name }}</title>
+          </path>
+        </g>
         <g
           v-for="t in visibleTracks"
           :key="t.id"
@@ -533,7 +579,12 @@ watch(
                 vector-effect="non-scaling-stroke"
               />
             </template>
-            <path class="t-axis" :d="trackPath(g)" vector-effect="non-scaling-stroke" />
+            <path
+              class="t-axis"
+              :d="trackPath(g)"
+              :style="axisStyle(t.id)"
+              vector-effect="non-scaling-stroke"
+            />
           </template>
         </g>
 
@@ -548,6 +599,64 @@ watch(
           />
         </g>
 
+        <!-- Frie skisser tegnes over sporene (referanse – påvirker ikke valg eller snapping). -->
+        <g
+          v-for="k in project.sketches"
+          :key="k.id"
+          pointer-events="none"
+          :data-testid="`sketch-${k.id}`"
+          :data-kind="k.kind"
+          :data-selected="viewStore.selectedSketchId === k.id ? 'true' : undefined"
+          :transform="sketchShift(k.id)"
+        >
+          <template v-if="viewStore.selectedSketchId === k.id">
+            <path
+              v-if="k.kind === 'path'"
+              class="sk-halo"
+              :d="sketchPath(k)"
+              stroke="#4da3ff"
+              :stroke-width="k.width + 7"
+              stroke-opacity="0.35"
+              fill="none"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              vector-effect="non-scaling-stroke"
+            />
+            <rect
+              v-else
+              class="sk-halo"
+              :x="sketchBox(k)[0]"
+              :y="sketchBox(k)[1]"
+              :width="sketchBox(k)[2] - sketchBox(k)[0]"
+              :height="sketchBox(k)[3] - sketchBox(k)[1]"
+              fill="none"
+              stroke="#4da3ff"
+              stroke-width="1.5"
+              stroke-dasharray="5 4"
+              vector-effect="non-scaling-stroke"
+            />
+          </template>
+          <path
+            v-if="k.kind === 'path'"
+            :d="sketchPath(k)"
+            :stroke="k.color"
+            :stroke-width="k.width"
+            :fill="k.closed && k.fill ? k.fill : 'none'"
+            fill-opacity="0.3"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            v-else
+            :transform="`translate(${k.points[0]![0]} ${k.points[0]![1]}) scale(1 -1)`"
+            :font-size="k.sizeM ?? 3"
+            :fill="k.color"
+            font-family="system-ui, sans-serif"
+          >
+            {{ k.text }}
+          </text>
+        </g>
         <g v-if="ctrl.preview.value">
           <path
             v-for="(gh, i) in ctrl.preview.value.ghosts"

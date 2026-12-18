@@ -10,6 +10,7 @@ const name = ref('');
 const description = ref('');
 const clearance = ref('');
 const vehicle = ref({ name: '', length: '', bogie: '', width: '', margin: '' });
+const rules = ref({ radius: '', reverse: '', element: '', deviation: '' });
 const error = ref('');
 
 const text = (n: number | undefined) => (n === undefined ? '' : fmt(n, 3));
@@ -29,6 +30,13 @@ watch(
       bogie: text(v?.bogieCentreM),
       width: text(v?.widthM),
       margin: text(v?.marginM),
+    };
+    const r = dp.alignmentRules;
+    rules.value = {
+      radius: text(r?.minRadiusM),
+      reverse: text(r?.minReverseStraightM),
+      element: text(r?.minElementLengthM),
+      deviation: text(r?.maxDeviationM),
     };
     error.value = '';
   },
@@ -85,14 +93,41 @@ function apply() {
     };
   }
 
+  // Regler for magisk blyant: enten alle felt eller ingen.
+  const r = rules.value;
+  let alignmentRules;
+  if ([r.radius, r.reverse, r.element, r.deviation].some((x) => x.trim())) {
+    const radius = optional(r.radius, 'Minsteradius', 1, 1e5);
+    const reverse = optional(r.reverse, 'Mellomrett', 0, 1e4);
+    const element = optional(r.element, 'Minste elementlengde', 0, 1e4);
+    const deviation = optional(r.deviation, 'Største avvik', 0.01, 1e4);
+    if (radius === null || reverse === null || element === null || deviation === null) return;
+    if (
+      radius === undefined ||
+      reverse === undefined ||
+      element === undefined ||
+      deviation === undefined
+    ) {
+      error.value = 'Linjeføring: fyll ut alle fire feltene (eller tøm alle).';
+      return;
+    }
+    alignmentRules = {
+      minRadiusM: radius,
+      minReverseStraightM: reverse,
+      minElementLengthM: element,
+      maxDeviationM: deviation,
+    };
+  }
+
   project.updateMeta({ name: trimmed, description: description.value.trim() || undefined });
   const dp = project.designParameters;
   if (
     clr !== dp.minVerticalClearanceM ||
-    JSON.stringify(vehicleParams) !== JSON.stringify(dp.vehicle)
+    JSON.stringify(vehicleParams) !== JSON.stringify(dp.vehicle) ||
+    JSON.stringify(alignmentRules) !== JSON.stringify(dp.alignmentRules)
   ) {
     project.setDesignParameters(
-      { minVerticalClearanceM: clr, vehicle: vehicleParams },
+      { ...dp, minVerticalClearanceM: clr, vehicle: vehicleParams, alignmentRules },
       'Endre prosjektparametre',
     );
   }
@@ -119,7 +154,8 @@ function apply() {
         >Beskrivelse <textarea v-model="description" rows="3" data-testid="project-description" />
       </label>
       <p class="muted">
-        Enheter: meter. Koordinatsystem: lokalt XY (flere systemer kommer i senere fase).
+        Enheter: meter. Koordinatsystem: lokalt XY, evt. med kartreferanse (UTM 32/33, NTM 10) i
+        fanen Bakgrunn.
       </p>
 
       <h3 class="overview-h">Høyder</h3>
@@ -167,6 +203,31 @@ function apply() {
       <p class="muted" style="font-size: 11px">
         Brukes til geometrisk kjøretøykontroll (utsving i kurver, sporavstand). Dette er
         <b>ikke</b> kjøretøyprofil eller fri profil etter regelverk.
+      </p>
+      <h3 class="overview-h">Linjeføring (magisk blyant)</h3>
+      <label
+        >Minste kurveradius (m)
+        <input v-model="rules.radius" type="text" inputmode="decimal" data-testid="rules-radius"
+      /></label>
+      <label
+        >Minste rettlinje mellom motkurver (m)
+        <input v-model="rules.reverse" type="text" inputmode="decimal" data-testid="rules-reverse"
+      /></label>
+      <label
+        >Minste elementlengde (m)
+        <input v-model="rules.element" type="text" inputmode="decimal" data-testid="rules-element"
+      /></label>
+      <label
+        >Største avvik fra streken før varsel (m)
+        <input
+          v-model="rules.deviation"
+          type="text"
+          inputmode="decimal"
+          data-testid="rules-deviation"
+      /></label>
+      <p class="muted" style="font-size: 11px">
+        Ingen standardverdier: sett dem ut fra kilden du bruker (f.eks. TRV). Brukes når frihånd
+        gjøres om til spor.
       </p>
       <div
         v-if="error"

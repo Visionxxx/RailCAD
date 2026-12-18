@@ -11,6 +11,10 @@ import {
   type DesignParameters,
   type ProjectLayer,
   type Background,
+  type Zone,
+  type Sketch,
+  type Georef,
+  type ObjectStyle,
   isTrack,
   isTurnout,
   isCrossing,
@@ -34,6 +38,15 @@ import {
 import { applyPatch, type ModelState, type Patch } from '../commands/patch';
 import {
   addBackgroundPatch,
+  addZonePatch,
+  addSketchPatch,
+  setGeorefPatch,
+  updateSketchPatch,
+  removeSketchPatch,
+  clearSketchesPatch,
+  setStylePatch,
+  removeZonePatch,
+  updateZonePatch,
   addLayerPatch,
   copyObjects,
   pasteObjects,
@@ -50,6 +63,7 @@ import {
   createDimension,
   createTrack,
   createAssembly,
+  createMagicBuild,
   createCrossing,
   createTrackConnected,
   createTurnout,
@@ -58,6 +72,7 @@ import {
   replaceObjects,
 } from '../commands/builders';
 import { geometryEngine as engine } from '../engine';
+import type { MagicBuild } from '../magic';
 import { useUiStore } from './ui';
 import {
   crossingSegmentElevations,
@@ -94,6 +109,9 @@ export const useProjectStore = defineStore('project', () => {
   const objects = shallowRef<RailObject[]>([]);
   const connections = shallowRef<Connection[]>([]);
   const backgrounds = shallowRef<Background[]>([]);
+  const zones = shallowRef<Zone[]>([]);
+  const sketches = shallowRef<Sketch[]>([]);
+  const georef = shallowRef<Georef | null>(null);
   const crossingAcks = shallowRef<string[]>([]);
   const layers = shallowRef<ProjectLayer[]>([defaultLayer()]);
   const portElevations = shallowRef<Record<string, number>>({});
@@ -369,6 +387,9 @@ export const useProjectStore = defineStore('project', () => {
       objects: objects.value,
       connections: connections.value,
       backgrounds: backgrounds.value,
+      zones: zones.value,
+      sketches: sketches.value,
+      georef: georef.value,
       crossingAcks: crossingAcks.value,
       layers: layers.value,
       portElevations: portElevations.value,
@@ -382,6 +403,9 @@ export const useProjectStore = defineStore('project', () => {
     objects: RailObject[];
     connections: Connection[];
     backgrounds: Background[];
+    zones: Zone[];
+    sketches: Sketch[];
+    georef: Georef | null;
     crossingAcks: string[];
     layers: ProjectLayer[];
     portElevations: Record<string, number>;
@@ -392,6 +416,9 @@ export const useProjectStore = defineStore('project', () => {
     objects.value = next.objects;
     connections.value = next.connections;
     backgrounds.value = next.backgrounds;
+    zones.value = next.zones;
+    sketches.value = next.sketches;
+    georef.value = next.georef;
     crossingAcks.value = next.crossingAcks;
     layers.value = next.layers;
     portElevations.value = next.portElevations;
@@ -560,6 +587,33 @@ export const useProjectStore = defineStore('project', () => {
   function removeBackground(id: string) {
     return execute(removeBackgroundPatch(backgrounds.value, id));
   }
+  /** Setter (eller fjerner med null) kartreferansen. */
+  function setGeoref(next: Georef | null): boolean {
+    return execute(setGeorefPatch(georef.value, next));
+  }
+  function addSketch(sketch: Sketch): string {
+    execute(addSketchPatch(sketches.value, sketch));
+    return sketch.id;
+  }
+  function updateSketch(id: string, change: (k: Sketch) => Sketch, label: string) {
+    return execute(updateSketchPatch(sketches.value, id, change, label));
+  }
+  function removeSketch(id: string) {
+    return execute(removeSketchPatch(sketches.value, id));
+  }
+  function clearSketches() {
+    return execute(clearSketchesPatch(sketches.value));
+  }
+  function addZone(zone: Zone): string {
+    execute(addZonePatch(zones.value, zone));
+    return zone.id;
+  }
+  function updateZone(id: string, change: (z: Zone) => Zone, label: string) {
+    return execute(updateZonePatch(zones.value, id, change, label));
+  }
+  function removeZone(id: string) {
+    return execute(removeZonePatch(zones.value, id));
+  }
 
   function addCrossing(placement: CrossingPlacement, anchor?: PortRef): string {
     const { patch, id } = createCrossing(objects.value, connections.value, placement, anchor);
@@ -571,6 +625,14 @@ export const useProjectStore = defineStore('project', () => {
   /** Oppretter en sammenstilling (f.eks. sovitet sporkryss) som ett angretrinn; alle nye objekter velges. */
   function addAssembly(plan: Extract<AssemblyPlan, { ok: true }>, label: string): string[] {
     const { patch, ids } = createAssembly(objects.value, connections.value, plan, label);
+    execute(onActiveLayer(patch));
+    selection.value = ids;
+    return ids;
+  }
+
+  /** Magisk blyant: nye spor/veksler, delte spor og koblinger som ett angretrinn. */
+  function addMagicBuild(build: MagicBuild): string[] {
+    const { patch, ids } = createMagicBuild(objects.value, connections.value, build);
     execute(onActiveLayer(patch));
     selection.value = ids;
     return ids;
@@ -597,6 +659,11 @@ export const useProjectStore = defineStore('project', () => {
       );
     }
     return done;
+  }
+
+  /** Farge/tykkelse på spor, veksler og kryss (`null` nullstiller). */
+  function setStyle(ids: string[], change: Partial<ObjectStyle> | null): boolean {
+    return execute(setStylePatch(objects.value, new Set(ids), change));
   }
 
   /** Låser/låser opp objekter (egen lås – laget påvirkes ikke). */
@@ -693,6 +760,9 @@ export const useProjectStore = defineStore('project', () => {
     objects.value = project.objects;
     connections.value = project.connections;
     backgrounds.value = project.backgrounds ?? [];
+    zones.value = project.zones ?? [];
+    sketches.value = project.sketches ?? [];
+    georef.value = project.georef ?? null;
     crossingAcks.value = project.acknowledgedCrossings ?? [];
     layers.value = normalizeLayers(project.layers);
     portElevations.value = project.portElevations ?? {};
@@ -724,6 +794,9 @@ export const useProjectStore = defineStore('project', () => {
       connections: [...connections.value],
       // Valgfritt felt: utelates når det ikke finnes bakgrunner (filene forblir like som før).
       ...(backgrounds.value.length ? { backgrounds: [...backgrounds.value] } : {}),
+      ...(zones.value.length ? { zones: [...zones.value] } : {}),
+      ...(sketches.value.length ? { sketches: [...sketches.value] } : {}),
+      ...(georef.value ? { georef: { ...georef.value } } : {}),
       ...(liveAcks().length ? { acknowledgedCrossings: liveAcks() } : {}),
       ...(layersCustomised() ? { layers: [...layers.value] } : {}),
       ...(livePortElevations() ? { portElevations: livePortElevations() } : {}),
@@ -752,6 +825,9 @@ export const useProjectStore = defineStore('project', () => {
     objects,
     connections,
     backgrounds,
+    zones,
+    sketches,
+    georef,
     selection,
     revision,
     historyEpoch,
@@ -761,6 +837,7 @@ export const useProjectStore = defineStore('project', () => {
     trackGeometries,
     portPoses,
     freePorts,
+    addMagicBuild,
     connectionResults,
     connectionSuggestions,
     intersections,
@@ -821,6 +898,15 @@ export const useProjectStore = defineStore('project', () => {
     addBackground,
     updateBackground,
     removeBackground,
+    setGeoref,
+    addSketch,
+    updateSketch,
+    removeSketch,
+    clearSketches,
+    addZone,
+    updateZone,
+    removeZone,
+    setStyle,
     deleteSelection,
     deleteIds,
     updateMeta,

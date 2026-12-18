@@ -75,6 +75,11 @@ const menus = computed<MenuDef[]>(() => [
       },
       { label: '', separator: true },
       {
+        label: 'Koble til Claude (MCP) …',
+        run: () => (ui.claudeOpen = true),
+        testid: 'menu-claude',
+      },
+      {
         label: 'Prosjektinnstillinger …',
         run: () => (ui.settingsOpen = true),
         testid: 'menu-settings',

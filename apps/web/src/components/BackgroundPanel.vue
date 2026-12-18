@@ -7,6 +7,7 @@ import { backgroundWorldBounds } from '../rendering/background';
 import { useProjectStore } from '../stores/project';
 import { useViewStore } from '../stores/view';
 import { useTools } from '../tools/controller';
+import GeorefSection from './GeorefSection.vue';
 import NumberField from './NumberField.vue';
 
 const project = useProjectStore();
@@ -85,6 +86,8 @@ const positive = (n: number) =>
         Importer …
       </button>
     </h2>
+
+    <GeorefSection />
 
     <p v-if="!project.backgrounds.length" class="muted">
       Ingen bakgrunner. Importer DXF, PDF eller bilde som referanse under sporplanen.

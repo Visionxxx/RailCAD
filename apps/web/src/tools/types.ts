@@ -53,4 +53,13 @@ export type ToolId =
   | 'crossing'
   | 'scissors'
   | 'bg-scale'
-  | 'bg-move';
+  | 'bg-move'
+  | 'zone-box'
+  | 'zone-keepout'
+  | 'zone-allowed'
+  | 'rail-pen'
+  | 'sk-pen'
+  | 'sk-line'
+  | 'sk-rect'
+  | 'sk-circle'
+  | 'sk-text';

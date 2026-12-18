@@ -4,7 +4,7 @@ import { transformObjects, replaceObjects } from '../commands/builders';
 import { fmtM } from '../format';
 import { objectsInRect, rectFromCorners } from './boxselect';
 import { ghostGeometries } from './ghosts';
-import { pickObject } from './pick';
+import { pickObject, pickSketch } from './pick';
 import { Tool, lineBetween } from './tool';
 import type { Ghost, PointerInfo } from './types';
 
@@ -16,6 +16,7 @@ type Mode =
   | { kind: 'pending'; screen: Vec2; base: Vec2; ids: string[] }
   | { kind: 'box'; screen: Vec2; a: Vec2; shift: boolean; moved: boolean }
   | { kind: 'moving'; base: Vec2; ids: string[]; delta: Vec2 }
+  | { kind: 'sketch'; id: string; screen: Vec2; base: Vec2; moved: boolean }
   | {
       kind: 'grip';
       id: string;
@@ -33,6 +34,8 @@ export class SelectTool extends Tool {
 
   hint() {
     if (this.mode.kind === 'moving') return 'Slipp for å flytte. Esc avbryter.';
+    if (this.mode.kind === 'sketch')
+      return 'Dra for å flytte skissen. Delete sletter den. Teksten redigeres i fanen Skisse.';
     if (this.mode.kind === 'grip') return 'Slipp for å sette endepunktet. Esc avbryter.';
     if (this.mode.kind === 'box')
       return 'Slipp for å velge. Mot høyre: helt innenfor. Mot venstre: alt som berøres. Skift legger til.';
@@ -57,6 +60,17 @@ export class SelectTool extends Tool {
     }
 
     const hit = pickObject(project.visibleObjects, project.byId, p.world, view.pickToleranceM);
+    if (!hit && !p.shift) {
+      const sk = pickSketch(project.sketches, p.world, view.pickToleranceM);
+      if (sk) {
+        view.selectedSketchId = sk;
+        project.select([]);
+        this.env.ui.showTab('sketch');
+        this.mode = { kind: 'sketch', id: sk, screen: p.screen, base: p.world, moved: false };
+        return;
+      }
+    }
+    view.selectedSketchId = null;
     if (!hit) {
       // Tom flate: start valgboks. Et rent klikk (uten dra) fjerner valget i `up`.
       this.mode = { kind: 'box', screen: p.screen, a: p.world, shift: p.shift, moved: false };
@@ -90,6 +104,23 @@ export class SelectTool extends Tool {
       const { project, view } = this.env;
       const hit = pickObject(project.visibleObjects, project.byId, p.world, view.pickToleranceM);
       this.env.setPreview(hit ? { ghosts: [], hoverId: hit.id } : null);
+      return;
+    }
+    if (m.kind === 'sketch') {
+      if (
+        !m.moved &&
+        Math.hypot(p.screen[0] - m.screen[0], p.screen[1] - m.screen[1]) < DRAG_THRESHOLD_PX
+      )
+        return;
+      m.moved = true;
+      const dx = p.world[0] - m.base[0];
+      const dy = p.world[1] - m.base[1];
+      this.env.view.sketchDrag = { id: m.id, dx, dy };
+      this.env.setPreview({
+        ghosts: [],
+        hud: [`Δx = ${fmtM(dx)}`, `Δy = ${fmtM(dy)}`],
+        hudValid: true,
+      });
       return;
     }
     if (m.kind === 'box') {
@@ -146,6 +177,18 @@ export class SelectTool extends Tool {
 
   up(p: PointerInfo) {
     const m = this.mode;
+    if (m.kind === 'sketch') {
+      const drag = this.env.view.sketchDrag;
+      if (m.moved && drag && (drag.dx !== 0 || drag.dy !== 0)) {
+        this.env.project.updateSketch(
+          m.id,
+          (k) => ({ ...k, points: k.points.map((q) => [q[0] + drag.dx, q[1] + drag.dy] as Vec2) }),
+          'Flytt skisse',
+        );
+      }
+      this.reset();
+      return;
+    }
     if (m.kind === 'box') {
       const { project, engine } = this.env;
       if (m.moved) {
@@ -207,6 +250,8 @@ export class SelectTool extends Tool {
     if (k.key === 'Escape') {
       if (this.mode.kind !== 'idle') {
         this.cancel();
+      } else if (this.env.view.selectedSketchId) {
+        this.env.view.selectedSketchId = null;
       } else if (this.env.project.selection.length) {
         this.env.project.select([]);
       }
@@ -222,6 +267,7 @@ export class SelectTool extends Tool {
   }
 
   private reset() {
+    this.env.view.sketchDrag = null;
     this.mode = { kind: 'idle' };
     this.snapExclude = undefined;
     this.env.setPreview(null);

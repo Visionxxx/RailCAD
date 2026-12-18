@@ -8,6 +8,7 @@ import ModalDialog from './components/ModalDialog.vue';
 import PromptDialog from './components/PromptDialog.vue';
 import View3D from './components/View3D.vue';
 import TurnoutEditor from './components/TurnoutEditor.vue';
+import ClaudeDialog from './components/ClaudeDialog.vue';
 import ProjectSettings from './components/ProjectSettings.vue';
 import WelcomeCard from './components/WelcomeCard.vue';
 import SidePanel from './components/SidePanel.vue';
@@ -72,7 +73,10 @@ function onKeyDown(e: KeyboardEvent) {
     ctrl.escape();
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
-    project.deleteSelection();
+    if (view.selectedSketchId && !project.selection.length) {
+      project.removeSketch(view.selectedSketchId);
+      view.selectedSketchId = null;
+    } else project.deleteSelection();
   } else if (e.key === 'Enter') {
     if (ctrl.key({ key: 'Enter', shift: e.shiftKey, ctrl: false })) e.preventDefault();
   } else if (e.key === '?') {
@@ -115,6 +119,7 @@ onBeforeUnmount(() => {
     <ToastList />
     <ModalDialog />
     <ProjectSettings />
+    <ClaudeDialog />
     <TurnoutEditor />
     <View3D />
     <PromptDialog />

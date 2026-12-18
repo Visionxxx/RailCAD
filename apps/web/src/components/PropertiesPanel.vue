@@ -46,6 +46,28 @@ const commonLayer = computed(() => {
   const ids = new Set(selected.value.map((o) => o.layerId ?? DEFAULT_LAYER_ID));
   return ids.size === 1 ? [...ids][0]! : '';
 });
+const styleTargets = computed(() => selected.value.filter((o) => o.type !== 'dimension'));
+const commonColor = computed(() => {
+  const set = new Set(styleTargets.value.map((o) => o.style?.color ?? ''));
+  return set.size === 1 ? [...set][0]! : '';
+});
+const commonWidth = computed(() => {
+  const set = new Set(styleTargets.value.map((o) => o.style?.width ?? 0));
+  return set.size === 1 ? [...set][0]! : 0;
+});
+const styleIds = () => styleTargets.value.map((o) => o.id);
+function setColor(e: Event) {
+  project.setStyle(styleIds(), { color: (e.target as HTMLInputElement).value });
+}
+function setWidth(e: Event) {
+  const n = Number((e.target as HTMLInputElement).value);
+  if (n === 0) project.setStyle(styleIds(), { width: undefined });
+  else if (Number.isFinite(n))
+    project.setStyle(styleIds(), { width: Math.min(12, Math.max(0.5, n)) });
+}
+function resetStyle() {
+  project.setStyle(styleIds(), null);
+}
 function toggleLocked(e: Event) {
   project.setLocked(
     selected.value.map((o) => o.id),
@@ -838,6 +860,37 @@ const dimBy = dimPoint('b', 1);
           <option v-for="l in project.layers" :key="l.id" :value="l.id">{{ l.name }}</option>
         </select>
       </div>
+      <template v-if="styleTargets.length">
+        <div class="field">
+          <label for="prop-color">Farge</label>
+          <input
+            id="prop-color"
+            type="color"
+            :value="commonColor || '#4da3ff'"
+            data-testid="prop-color"
+            @change="setColor"
+          />
+        </div>
+        <div class="field">
+          <label for="prop-width">Tykkelse</label>
+          <input
+            id="prop-width"
+            type="number"
+            min="0"
+            max="12"
+            step="0.5"
+            :value="commonWidth"
+            title="Piksler (0 = standard)"
+            data-testid="prop-width"
+            @change="setWidth"
+          />
+        </div>
+        <div class="row-actions">
+          <button class="btn secondary small" data-testid="prop-style-reset" @click="resetStyle">
+            Nullstill farge/tykkelse
+          </button>
+        </div>
+      </template>
       <p v-if="isLocked" class="muted" style="font-size: 11px" data-testid="locked-note">
         {{ ownLocked ? 'Objektet er låst.' : 'Objektet ligger på et låst lag.' }} Felt er
         skrivebeskyttet.

@@ -142,6 +142,7 @@ export function useActions() {
       ui.notify(`Leser ${file.name} …`);
     const result = await importBackgroundFile(file, {
       existingIds: project.backgrounds.map((b) => b.id),
+      georef: project.georef,
       viewCenter: [viewStore.view.cx, viewStore.view.cy],
       pickPage: (numPages, name) =>
         ui.promptNumber({
@@ -159,6 +160,7 @@ export function useActions() {
       return;
     }
     const bg = result.background;
+    if (result.georef && !project.georef) project.setGeoref(result.georef);
     project.addBackground(bg);
     viewStore.activeBackgroundId = bg.id;
     ui.showTab('backgrounds');

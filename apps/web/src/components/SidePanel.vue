@@ -7,6 +7,8 @@ import ConnectionsPanel from './ConnectionsPanel.vue';
 import LayersPanel from './LayersPanel.vue';
 import ObjectList from './ObjectList.vue';
 import PropertiesPanel from './PropertiesPanel.vue';
+import SketchPanel from './SketchPanel.vue';
+import ZonesPanel from './ZonesPanel.vue';
 
 const project = useProjectStore();
 const ui = useUiStore();
@@ -39,6 +41,18 @@ const tabs = computed(() => [
     alert: connectionIssues.value > 0,
   },
   {
+    id: 'zones' as const,
+    label: 'Soner',
+    count: project.zones.length || null,
+    alert: false,
+  },
+  {
+    id: 'sketch' as const,
+    label: 'Skisse',
+    count: project.sketches.length || null,
+    alert: false,
+  },
+  {
     id: 'backgrounds' as const,
     label: 'Bakgrunn',
     count: project.backgrounds.length || null,
@@ -55,7 +69,14 @@ const root = ref<HTMLElement | null>(null);
 watch(
   () => project.selection,
   (sel, old) => {
-    if (sel.length && sel !== old && ui.sideTab !== 'connections' && ui.sideTab !== 'backgrounds') {
+    if (
+      sel.length &&
+      sel !== old &&
+      ui.sideTab !== 'connections' &&
+      ui.sideTab !== 'backgrounds' &&
+      ui.sideTab !== 'zones' &&
+      ui.sideTab !== 'sketch'
+    ) {
       ui.showTab('properties');
     }
   },
@@ -125,6 +146,8 @@ async function onKey(e: KeyboardEvent, index: number) {
         <ObjectList />
       </template>
       <ConnectionsPanel v-else-if="t.id === 'connections'" />
+      <ZonesPanel v-else-if="t.id === 'zones'" />
+      <SketchPanel v-else-if="t.id === 'sketch'" />
       <BackgroundPanel v-else />
     </div>
   </aside>

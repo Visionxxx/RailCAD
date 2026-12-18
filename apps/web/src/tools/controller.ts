@@ -19,6 +19,15 @@ import { CrossingTool } from './crossing';
 import { ScissorsTool } from './scissors';
 import { SelectTool } from './select';
 import { TurnoutTool } from './turnout';
+import { RailPenTool } from './railpen';
+import { ZoneAllowedTool, ZoneBoxTool, ZoneKeepoutTool } from './zones';
+import {
+  SketchCircleTool,
+  SketchLineTool,
+  SketchPenTool,
+  SketchRectTool,
+  SketchTextTool,
+} from './sketch';
 import type { KeyInfo, PortMenuState, Tool, ToolEnv } from './tool';
 import type { PointerInfo, Preview, ToolId } from './types';
 
@@ -38,6 +47,15 @@ export const TOOL_SHORTCUTS: Record<ToolId, string> = {
   'bg-scale': '',
   'bg-move': '',
   delete: 'E',
+  'zone-box': 'B',
+  'zone-keepout': 'O',
+  'zone-allowed': 'Z',
+  'rail-pen': 'G',
+  'sk-pen': 'W',
+  'sk-line': 'U',
+  'sk-rect': 'Q',
+  'sk-circle': 'I',
+  'sk-text': 'A',
 };
 
 /** Samler verktøyene, holder aktivt verktøy og forhåndsvisning, og fordeler pekerhendelser. */
@@ -86,6 +104,15 @@ export function createToolController() {
     scissors: new ScissorsTool(env),
     'bg-scale': new BackgroundScaleTool(env),
     'bg-move': new BackgroundMoveTool(env),
+    'zone-box': new ZoneBoxTool(env),
+    'zone-keepout': new ZoneKeepoutTool(env),
+    'zone-allowed': new ZoneAllowedTool(env),
+    'rail-pen': new RailPenTool(env),
+    'sk-pen': new SketchPenTool(env),
+    'sk-line': new SketchLineTool(env),
+    'sk-rect': new SketchRectTool(env),
+    'sk-circle': new SketchCircleTool(env),
+    'sk-text': new SketchTextTool(env),
   };
 
   const active = computed(() => tools[activeId.value]);

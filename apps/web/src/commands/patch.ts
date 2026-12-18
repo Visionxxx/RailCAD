@@ -1,5 +1,8 @@
 import type {
   Background,
+  Zone,
+  Sketch,
+  Georef,
   Connection,
   CrossingPreset,
   CustomTurnoutType,
@@ -19,6 +22,12 @@ export interface Patch {
   connections?: { before: Connection[]; after: Connection[] };
   /** Referansebakgrunner (hele listen før/etter – elementene deles, så det koster ingen kopiering). */
   backgrounds?: { before: Background[]; after: Background[] };
+  /** Tomt og sperrede soner (hele listen før/etter). */
+  zones?: { before: Zone[]; after: Zone[] };
+  /** Frie skisser (hele listen før/etter). */
+  sketches?: { before: Sketch[]; after: Sketch[] };
+  /** Kartreferanse (null = ingen). */
+  georef?: { before: Georef | null; after: Georef | null };
   /** Bekreftede kryssinger (`idA|idB`). */
   crossingAcks?: { before: string[]; after: string[] };
   /** Lagliste (inkl. standardlaget). */
@@ -34,6 +43,9 @@ export interface ModelState {
   objects: RailObject[];
   connections: Connection[];
   backgrounds: Background[];
+  zones: Zone[];
+  sketches: Sketch[];
+  georef: Georef | null;
   crossingAcks: string[];
   layers: ProjectLayer[];
   portElevations: Record<string, number>;
@@ -74,6 +86,18 @@ export function applyPatch(state: ModelState, patch: Patch, direction: 'do' | 'u
   if (patch.backgrounds) {
     backgrounds = direction === 'do' ? patch.backgrounds.after : patch.backgrounds.before;
   }
+  let zones = state.zones;
+  if (patch.zones) {
+    zones = direction === 'do' ? patch.zones.after : patch.zones.before;
+  }
+  let sketches = state.sketches;
+  if (patch.sketches) {
+    sketches = direction === 'do' ? patch.sketches.after : patch.sketches.before;
+  }
+  let georef = state.georef;
+  if (patch.georef) {
+    georef = direction === 'do' ? patch.georef.after : patch.georef.before;
+  }
   let crossingAcks = state.crossingAcks;
   if (patch.crossingAcks) {
     crossingAcks = direction === 'do' ? patch.crossingAcks.after : patch.crossingAcks.before;
@@ -104,6 +128,9 @@ export function applyPatch(state: ModelState, patch: Patch, direction: 'do' | 'u
     objects: result,
     connections,
     backgrounds,
+    zones,
+    sketches,
+    georef,
     crossingAcks,
     layers,
     portElevations,

@@ -2,16 +2,23 @@ import {
   BACKGROUND_LIMITS,
   nextId,
   type Background,
+  type Georef,
+  DEFAULT_CRS,
+  georefFromLonLat,
+  lonLatToLocal,
   type BackgroundPlacement,
   type Vec2,
 } from '@railcad/domain';
 import { readDxfBackground } from '@railcad/dxf';
+import { osmCenter, parseOsm } from './osm';
 
 export type BackgroundImport =
-  | { ok: true; background: Background; notes: string[] }
+  | { ok: true; background: Background; notes: string[]; georef?: Georef }
   | { ok: false; error: string; cancelled?: boolean };
 
 export interface ImportContext {
+  /** Prosjektets kartreferanse (hvis satt): OSM-import plasseres etter den. */
+  georef?: Georef | null;
   existingIds: Iterable<string>;
   /** Verdenskoordinaten midt i tegneflaten – brukes til å plassere innhold uten kjent posisjon. */
   viewCenter: Vec2;
@@ -95,6 +102,38 @@ async function importDxf(file: File, ctx: ImportContext): Promise<BackgroundImpo
       sourceUnits: r.unitName,
       extents: r.extents,
     },
+  };
+}
+
+async function importOsm(file: File, ctx: ImportContext): Promise<BackgroundImport> {
+  const text = await file.text();
+  let georef = ctx.georef ?? null;
+  let created: Georef | undefined;
+  if (!georef) {
+    // Ingen kartreferanse ennå: sett en med rutenett-akser og origo i kartets midte (hele meter).
+    const c = osmCenter(text);
+    if (c) {
+      georef = created = georefFromLonLat(DEFAULT_CRS, c.lon, c.lat, false);
+    }
+  }
+  const g = georef;
+  const r = parseOsm(
+    text,
+    baseName(file),
+    g ? { toLocal: (lo, la) => lonLatToLocal(g, lo, la) } : {},
+  );
+  if ('error' in r) return { ok: false, error: r.error };
+  const notes = [...r.notes];
+  if (created)
+    notes.unshift(
+      `Prosjektet er nå georeferert (${created.crs}, origo Ø ${created.origin[0]} m, N ${created.origin[1]} m). ` +
+        'Kartreferansen kan endres i fanen Bakgrunn.',
+    );
+  return {
+    ok: true,
+    notes,
+    ...(created ? { georef: created } : {}),
+    background: { ...r.background, id: nextId('bg', ctx.existingIds) },
   };
 }
 
@@ -234,9 +273,10 @@ export async function importBackgroundFile(
   const name = file.name.toLowerCase();
   try {
     if (name.endsWith('.dxf')) return await importDxf(file, ctx);
+    if (name.endsWith('.osm')) return await importOsm(file, ctx);
     if (name.endsWith('.pdf') || file.type === 'application/pdf') return await importPdf(file, ctx);
     if (file.type.startsWith('image/')) return await importImage(file, ctx);
-    return { ok: false, error: 'Filtypen støttes ikke. Bruk DXF, PDF, PNG eller JPEG.' };
+    return { ok: false, error: 'Filtypen støttes ikke. Bruk DXF, OSM, PDF, PNG eller JPEG.' };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -246,7 +286,7 @@ export function pickBackgroundFile(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.dxf,.pdf,.png,.jpg,.jpeg,image/png,image/jpeg,application/pdf';
+    input.accept = '.dxf,.osm,.pdf,.png,.jpg,.jpeg,image/png,image/jpeg,application/pdf';
     input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true });
     input.addEventListener('cancel', () => resolve(null), { once: true });
     input.click();

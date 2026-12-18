@@ -29,8 +29,15 @@ export interface NumberPrompt {
   integer?: boolean;
 }
 
-export type SideTab = 'properties' | 'objects' | 'connections' | 'backgrounds';
-const SIDE_TABS: readonly SideTab[] = ['properties', 'objects', 'connections', 'backgrounds'];
+export type SideTab = 'properties' | 'objects' | 'connections' | 'backgrounds' | 'zones' | 'sketch';
+const SIDE_TABS: readonly SideTab[] = [
+  'properties',
+  'objects',
+  'connections',
+  'backgrounds',
+  'zones',
+  'sketch',
+];
 
 function loadSideTab(): SideTab {
   try {
@@ -45,6 +52,8 @@ export const useUiStore = defineStore('ui', () => {
   const toasts = ref<Toast[]>([]);
   const dialog = ref<DialogState | null>(null);
   const settingsOpen = ref(false);
+  /** Dialogen for kobling til Claude (MCP). */
+  const claudeOpen = ref(false);
   /** Vekseleditoren (egne veksltyper og krysningsforhåndsinnstillinger). */
   const turnoutEditorOpen = ref(false);
   /** Skrivebeskyttet 3D-oversikt. */
@@ -52,6 +61,12 @@ export const useUiStore = defineStore('ui', () => {
   const prompt = ref<(NumberPrompt & { resolve: (v: number | null) => void }) | null>(null);
   /** Skjult «Kom i gang»-kort (gjelder økten). */
   const welcomeDismissed = ref(false);
+  /** Pennens innstillinger for nye skisser (gjelder økten). */
+  const sketchColor = ref('#ffd43b');
+  const sketchWidth = ref(2.5);
+  const sketchFill = ref<string | null>(null);
+  const sketchText = ref('Tekst');
+  const sketchSizeM = ref(3);
   /** Aktiv fane i høyre panel. Huskes mellom økter (kun en bekvemmelighet). */
   const sideTab = ref<SideTab>(loadSideTab());
   function showTab(tab: SideTab) {
@@ -89,11 +104,17 @@ export const useUiStore = defineStore('ui', () => {
     toasts,
     dialog,
     settingsOpen,
+    claudeOpen,
     turnoutEditorOpen,
     view3dOpen,
     prompt,
     promptNumber,
     welcomeDismissed,
+    sketchColor,
+    sketchWidth,
+    sketchFill,
+    sketchText,
+    sketchSizeM,
     sideTab,
     showTab,
     notify,
