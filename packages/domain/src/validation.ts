@@ -122,9 +122,21 @@ const dimensionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('distance'), a: vec2, b: vec2, offsetM: finite }).passthrough(),
 ]);
 
+const styleSchema = z
+  .object({
+    color: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/, 'farge må være #rrggbb')
+      .optional(),
+    width: finite
+      .refine((n) => n >= 0.5 && n <= 12, 'tykkelse må være mellom 0,5 og 12')
+      .optional(),
+  })
+  .passthrough();
 const objectCommon = {
   locked: z.boolean().optional(),
   layerId: idString.optional(),
+  style: styleSchema.optional(),
 };
 const objectSchema = z.discriminatedUnion('type', [
   z
@@ -250,6 +262,48 @@ const projectSchema = z
     objects: z.array(objectSchema),
     connections: z.array(z.object({ a: endpointRef, b: endpointRef }).passthrough()),
     backgrounds: z.array(backgroundSchema).optional(),
+    zones: z
+      .array(
+        z
+          .object({
+            id: idString,
+            kind: z.enum(['allowed', 'keepout']),
+            name: z.string().max(80),
+            points: z.array(vec2).min(3, 'en sone trenger minst 3 hjørner').max(5000),
+          })
+          .passthrough(),
+      )
+      .optional(),
+    georef: z
+      .object({
+        crs: z.enum(['EPSG:25832', 'EPSG:25833', 'EPSG:5110']),
+        origin: vec2,
+        rotationRad: finite,
+      })
+      .passthrough()
+      .optional(),
+    sketches: z
+      .array(
+        z
+          .object({
+            id: idString,
+            kind: z.enum(['path', 'text']),
+            points: z.array(vec2).min(1).max(20000),
+            closed: z.boolean().optional(),
+            color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'farge må være #rrggbb'),
+            width: finite.refine((n) => n >= 0.5 && n <= 30, 'tykkelse må være mellom 0,5 og 30'),
+            fill: z
+              .string()
+              .regex(/^#[0-9a-fA-F]{6}$/, 'fyllfarge må være #rrggbb')
+              .optional(),
+            text: z.string().max(300).optional(),
+            sizeM: finite
+              .refine((n) => n > 0 && n <= 500, 'tekststørrelse må være 0–500 m')
+              .optional(),
+          })
+          .passthrough(),
+      )
+      .optional(),
     portElevations: z
       .record(
         z.string().regex(/^[A-Za-z0-9_.-]+:[a-z_]+$/, 'forventet «objektId:port»'),
@@ -271,6 +325,27 @@ const projectSchema = z
             ),
             widthM: finite.refine((n) => n > 0 && n <= 10, 'bredde må være mellom 0 og 10 m'),
             marginM: finite.refine((n) => n >= 0 && n <= 5, 'margin må være mellom 0 og 5 m'),
+          })
+          .passthrough()
+          .optional(),
+        alignmentRules: z
+          .object({
+            minRadiusM: finite.refine(
+              (n) => n > 0 && n <= 1e5,
+              'minsteradius må være mellom 0 og 100 000 m',
+            ),
+            minReverseStraightM: finite.refine(
+              (n) => n >= 0 && n <= 1e4,
+              'mellomrett må være mellom 0 og 10 000 m',
+            ),
+            minElementLengthM: finite.refine(
+              (n) => n >= 0 && n <= 1e4,
+              'minste elementlengde må være mellom 0 og 10 000 m',
+            ),
+            maxDeviationM: finite.refine(
+              (n) => n > 0 && n <= 1e4,
+              'største avvik må være mellom 0 og 10 000 m',
+            ),
           })
           .passthrough()
           .optional(),
@@ -477,6 +552,18 @@ export function validateProject(raw: unknown): ProjectValidation {
     if (o.layerId && !layerIds.has(o.layerId)) {
       errors.push(`objects[${i}] (${o.id}): viser til ukjent lag «${o.layerId}»`);
     }
+  });
+  const sketchIds = new Set<string>();
+  (project.sketches ?? []).forEach((k, i) => {
+    if (sketchIds.has(k.id)) errors.push(`sketches[${i}].id: duplikat ID «${k.id}»`);
+    sketchIds.add(k.id);
+    if (k.kind === 'path' && k.points.length < 2)
+      errors.push(`sketches[${i}] (${k.id}): linje trenger minst 2 punkter`);
+  });
+  const zoneIds = new Set<string>();
+  (project.zones ?? []).forEach((z, i) => {
+    if (zoneIds.has(z.id)) errors.push(`zones[${i}].id: duplikat ID «${z.id}»`);
+    zoneIds.add(z.id);
   });
   const bgIds = new Set<string>();
   (project.backgrounds ?? []).forEach((b, i) => {

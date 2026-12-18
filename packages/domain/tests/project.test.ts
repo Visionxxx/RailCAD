@@ -327,6 +327,12 @@ describe('koter og designparametre i prosjektfil', () => {
     p.designParameters = {
       minVerticalClearanceM: 6.5,
       vehicle: { name: 'Test', lengthM: 20, bogieCentreM: 14, widthM: 3, marginM: 0.3 },
+      alignmentRules: {
+        minRadiusM: 190,
+        minReverseStraightM: 10,
+        minElementLengthM: 5,
+        maxDeviationM: 2,
+      },
     };
     return p;
   };
@@ -339,6 +345,12 @@ describe('koter og designparametre i prosjektfil', () => {
     ['negativ fri høyde', (p: any) => (p.designParameters.minVerticalClearanceM = -1)],
     ['boggiavstand > lengde', (p: any) => (p.designParameters.vehicle.bogieCentreM = 30)],
     ['bredde 0', (p: any) => (p.designParameters.vehicle.widthM = 0)],
+    ['minsteradius 0', (p: any) => (p.designParameters.alignmentRules.minRadiusM = 0)],
+    [
+      'negativ mellomrett',
+      (p: any) => (p.designParameters.alignmentRules.minReverseStraightM = -1),
+    ],
+    ['avvik mangler', (p: any) => delete p.designParameters.alignmentRules.maxDeviationM],
   ])('avviser: %s', (_n, mutate) => {
     const p = base();
     mutate(p);

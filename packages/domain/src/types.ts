@@ -26,12 +26,20 @@ export interface ArcGeometry {
 
 export type TrackGeometry = LineGeometry | ArcGeometry;
 
+/** Visuell stil for et spor/veksel/kryss: farge (#rrggbb) og strektykkelse i piksler. */
+export interface ObjectStyle {
+  color?: string;
+  width?: number;
+}
+
 export interface TrackSegment {
   id: string;
   /** Låst objekt kan ikke flyttes, roteres, redigeres eller slettes før det låses opp. */
   locked?: boolean;
   /** Lag (se `ProjectLayer`). Mangler = standardlaget. */
   layerId?: string;
+  /** Visuell stil i tegningen (valgfri): farge og strektykkelse. Påvirker ikke geometri eller kontroller. */
+  style?: ObjectStyle;
   type: 'track_segment';
   geometry: TrackGeometry;
 }
@@ -86,6 +94,8 @@ export interface TurnoutObject {
   locked?: boolean;
   /** Lag (se `ProjectLayer`). Mangler = standardlaget. */
   layerId?: string;
+  /** Visuell stil i tegningen (valgfri): farge og strektykkelse. Påvirker ikke geometri eller kontroller. */
+  style?: ObjectStyle;
   type: 'turnout';
   turnout: TurnoutPlacement;
 }
@@ -120,6 +130,8 @@ export interface CrossingObject {
   locked?: boolean;
   /** Lag (se `ProjectLayer`). Mangler = standardlaget. */
   layerId?: string;
+  /** Visuell stil i tegningen (valgfri): farge og strektykkelse. Påvirker ikke geometri eller kontroller. */
+  style?: ObjectStyle;
   type: 'crossing';
   crossing: CrossingPlacement;
 }
@@ -183,11 +195,78 @@ export interface VehicleParams {
   marginM: number;
 }
 
+/**
+ * Regler for linjeføring som brukes når frihåndsstreker gjøres om til spor (magisk blyant).
+ * Ingen standardverdier – brukeren setter dem ut fra kilden hen bruker.
+ */
+export interface AlignmentRules {
+  /** Minste kurveradius, meter. */
+  minRadiusM: number;
+  /** Minste rettlinje mellom motkurver (kurver med motsatt svingretning), meter. */
+  minReverseStraightM: number;
+  /** Minste lengde på hvert element (rettlinje eller kurve), meter. */
+  minElementLengthM: number;
+  /** Største avvik fra streken før det varsles, meter. */
+  maxDeviationM: number;
+}
+
 /** Prosjektparametre brukeren selv setter (ingen standardverdier – ingenting er «riktig» uten kilde). */
 export interface DesignParameters {
   /** Minste høydeforskjell (skinneoverkant til skinneoverkant) for at en kryssing regnes som planskilt, meter. */
   minVerticalClearanceM?: number;
   vehicle?: VehicleParams;
+  /** Regler for magisk blyant (frihånd → spor). */
+  alignmentRules?: AlignmentRules;
+}
+
+/**
+ * Sone tegnet av brukeren: `allowed` = tomt/område man kan bruke, `keepout` = sperret område
+ * (f.eks. bygg som ikke skal berøres). Polygon i meter (lokalt XY). Sonene er referanse for
+ * planleggingen og påvirker ingen kontroller i RailCAD.
+ */
+export interface Zone {
+  id: string;
+  kind: 'allowed' | 'keepout';
+  name: string;
+  /** Hjørner (minst 3), uten gjentatt startpunkt. */
+  points: Vec2[];
+}
+
+/**
+ * Fri skisse tegnet av brukeren (annotering over planen): linje/polygon eller tekst, med farge og
+ * tykkelse. Referanse – påvirker ingen kontroller og tas ikke med i DXF-eksport.
+ */
+export interface Sketch {
+  id: string;
+  kind: 'path' | 'text';
+  /** path: punkter langs linjen (minst 2). text: ett punkt (tekstens nederste venstre hjørne). */
+  points: Vec2[];
+  /** path: lukket polygon. */
+  closed?: boolean;
+  /** Farge #rrggbb. */
+  color: string;
+  /** Strektykkelse i piksler. */
+  width: number;
+  /** Fyllfarge #rrggbb for lukkede former (tegnes halvgjennomsiktig). */
+  fill?: string;
+  text?: string;
+  /** Tekstens høyde i meter. */
+  sizeM?: number;
+}
+
+/** Støttede koordinatsystemer (ETRS89). */
+export type CrsId = 'EPSG:25832' | 'EPSG:25833' | 'EPSG:5110';
+
+/**
+ * Kobling mellom lokal XY og kartkoordinater: kart = origo + R(rotasjon)·lokal. `rotationRad` 0 betyr
+ * at lokal X/Y er rutenettets Ø/N; ellers dreies lokal XY (f.eks. «sann nord»-akser fra OSM).
+ */
+export interface Georef {
+  crs: CrsId;
+  /** (Ø, N) i meter i valgt system for lokal (0, 0). */
+  origin: Vec2;
+  /** Radianer, mot klokka. */
+  rotationRad: number;
 }
 
 export interface RailProject {
@@ -197,6 +276,12 @@ export interface RailProject {
   connections: Connection[];
   /** Referansebakgrunner (valgfri; mangler i eldre filer). */
   backgrounds?: Background[];
+  /** Tomt og sperrede soner tegnet av brukeren (valgfritt; mangler i eldre filer). */
+  zones?: Zone[];
+  /** Frie skisser (valgfritt; mangler i eldre filer). */
+  sketches?: Sketch[];
+  /** Kartreferanse (valgfritt; mangler = rent lokalt XY). */
+  georef?: Georef;
   /**
    * Kryssende spor brukeren har bekreftet som bevisst (f.eks. planskilt), som objekt-ID-par `a|b`
    * (sortert). Valgfritt felt.

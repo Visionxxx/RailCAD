@@ -6,3 +6,4 @@ export * from './turnout-catalog';
 export * from './background';
 export * from './custom-turnouts';
 export * from './library';
+export * from './projection';
