@@ -33,7 +33,7 @@ RailCAD er utviklet i små, testede steg. Geometrien regnes av en ren TypeScript
 | DXF-eksport (R12/R2007), bakgrunn (DXF/PDF/PNG/JPEG)                                              | Fungerer; **ikke testet i AutoCAD/andre CAD-program**               |
 | 3D-oversikt (skrivebeskyttet, klikk for info)                                                     | Fungerer; vekseldeler er **illustrative**                           |
 
-Tester: 240 enhetstester og 77 e2e-tester (Chromium; Firefox valgfritt).
+Tester: 275 enhetstester og 89 e2e-tester (Chromium; Firefox valgfritt).
 
 ## Hva som mangler
 
@@ -105,6 +105,18 @@ Andre hurtigtaster: `Ctrl+Z` angre, `Ctrl+Y`/`Ctrl+Shift+Z` gjør om (200 trinn)
 
 **Valg og tegning:** dra på tom flate for _valgboks_ (mot høyre: helt innenfor, mot venstre: alt som berøres, Skift legger til). Hold **Skift** mens du tegner et rett spor for å låse retningen til 15°. Pil opp/ned i tallfelt justerer verdien (Skift ×10, Alt ×0,1). Objekter opprettet via skjema utenfor skjermen blir vist automatisk.
 
+**Soner:** verktøyene _Sperret boks_ (B, tre klikk), _Sperret polygon_ (O) og _Tomt_ (Z) tegner områder som ikke skal berøres og området man kan bruke. Fanen _Soner_ lister, gir nytt navn, endrer type og fjerner. Sonene lagres i prosjektfilen (`zones`, se `docs/filformat.md`), kan angres, og påvirker ingen kontroller.
+
+**Fri tegning (skisse):** verktøyene _Frihånd_ (W, hold museknappen nede), _Linje/polygon_ (U, Enter avslutter, klikk første punkt lukker), _Rektangel_ (Q), _Sirkel_ (I) og _Tekst_ (A) tegner over planen med valgfri farge, tykkelse og fyll. Med _Marker_ (V) velger du en skisse ved å klikke på den (spor har forrang), drar den for å flytte, og Delete sletter den. Pennens innstillinger og listen over skisser (farge, tykkelse, fyll, tekst og tekststørrelse, fjern) ligger i fanen _Skisse_; teksten redigeres direkte i listen. Skissene lagres i prosjektfilen (`sketches`, se `docs/filformat.md`), kan angres, påvirker ingen kontroller og tas ikke med i DXF-eksporten.
+
+**Claude (MCP):** Fil → _Koble til Claude (MCP) …_ kobler appen til en lokal MCP-tjeneste (`packages/mcp`), slik at Claude i Claude Code kan lese kart, soner og spor, se tegningen og bygge i prosjektet – alt angrebart og med bryter for skriving. Se `docs/mcp.md`.
+
+**Kartreferanse:** fanen _Bakgrunn_ har en seksjon for georeferering (UTM 32/33 og NTM 10) med origo og rotasjon. Statuslinjen viser kartkoordinater (Ø/N), og OSM-import settes automatisk riktig. Koordinatsystemene er ikke kontrollert mot Kartverket.
+
+**OpenStreetMap:** _Importer bakgrunn_ leser også `.osm`-filer (eksport fra openstreetmap.org) som vektorbakgrunn i meter (X øst, Y nord): jernbane, bygg, veier og vann i egne lag. Origo er midten av kartutsnittet avrundet til 4 desimaler. Kartdata © OpenStreetMap-bidragsytere (ODbL).
+
+**Farge og tykkelse:** velg ett eller flere spor/veksler/kryss og sett _Farge_ og _Tykkelse_ i Egenskaper (_Nullstill_ gir standard igjen). Stilen lagres i prosjektfilen (`style`, se `docs/filformat.md`), kan angres, og er bare visuell – den tas ikke med i DXF-eksporten.
+
 **Sikkerhetskopi:** ulagret arbeid kopieres automatisk til nettleserens lokale lagring (ca. 1,5 s etter hver endring; ikke for svært store prosjekter) og tilbys gjenopprettet ved neste oppstart. Det erstatter ikke lagring – bruk Fil → Lagre.
 
 **Snapping** (bunnlinjen, kan slås av/på): endepunkt, senter, tangent (fra forrige punkt), nærmeste punkt og rutenett. Søkeradius er 12 px og omregnes til meter – den påvirker aldri modellen. Merket vises ved markøren.
@@ -117,7 +129,7 @@ Andre hurtigtaster: `Ctrl+Z` angre, `Ctrl+Y`/`Ctrl+Shift+Z` gjør om (200 trinn)
 
 **DXF-eksport:** Fil → Eksporter DXF (R12 eller R2007) – se `docs/dxf.md`. Lag for sporakser, sporveksler, mål og tekst; meter som enhet.
 
-**Bakgrunn:** Fil → Importer bakgrunn (DXF, PDF, PNG, JPEG) – referanse under planen, med skalering ved to punkter, flytting, dekkevne og synlighet. Se `docs/bakgrunn.md`.
+**Bakgrunn:** Fil → Importer bakgrunn (DXF, **OSM**, PDF, PNG, JPEG) – referanse under planen, med skalering ved to punkter, flytting, dekkevne og synlighet. Se `docs/bakgrunn.md`.
 
 **Lagring:** Fil → Lagre laster ned `<prosjektnavn>.railcad.json`. Åpne leser filen tilbake og validerer den (struktur, tall, invarianter, unike ID-er, referanser) før noe vises; ved feil forklares det hva som er galt og prosjektet er urørt.
 
