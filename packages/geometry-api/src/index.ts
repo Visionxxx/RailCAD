@@ -1,4 +1,5 @@
 import type {
+  AlignmentRules,
   Connection,
   DimensionSpec,
   PortName,
@@ -199,6 +200,46 @@ export interface Intersection {
   endOf?: string;
 }
 
+/** Inndata til `fitAlignment` (magisk blyant: frihåndsstrek → spor). */
+export interface FitInput {
+  /** Strekens punkter i tegnerekkefølge, verdenskoordinater (meter). */
+  points: readonly Vec2[];
+  rules: AlignmentRules;
+  /** Låst start: punkt og retning sporet skal starte med (f.eks. fra en ledig port). */
+  start?: Pose;
+  /** Låst slutt: punkt og retning sporet skal ende med (kjøreretning inn i porten). */
+  end?: Pose;
+  /**
+   * Hvor presist streken kan tegnes, meter (f.eks. noen få skjermpiksler ved gjeldende zoom).
+   * Avvik innenfor dette regnes som tegneunøyaktighet. Standard 0.
+   */
+  precisionM?: number;
+}
+
+/** Merknad med sted i tegningen. */
+export interface FitNote {
+  at: Vec2;
+  text: string;
+}
+
+export type FitResult =
+  | {
+      ok: true;
+      /** Sammenhengende, tangentkontinuerlig kjede av rettlinjer og sirkelkurver. */
+      elements: TrackGeometry[];
+      /** Største avstand fra streken til sporet, meter. */
+      maxDeviationM: number;
+      /** Stedet med størst avvik. */
+      maxDeviationAt: Vec2;
+      /** Endringer reglene tvang fram (f.eks. økt radius, innsatt mellomrett). */
+      adjustments: FitNote[];
+      /** Regler som ikke lot seg oppfylle, eller avvik over grensen. */
+      warnings: FitNote[];
+      /** Om sporet faktisk treffer låst slutt (punkt og retning). */
+      endReached: boolean;
+    }
+  | { ok: false; error: string };
+
 export interface DimensionLayout {
   /** Målt verdi i meter, beregnet fra modellen. */
   valueM: number;
@@ -263,6 +304,11 @@ export interface GeometryEngine {
    * hovedmålene (se `TurnoutType`) og skal vises som delvis verifisert.
    */
   turnoutLayout(type: TurnoutType | TurnoutDefinition, placement: TurnoutPlacement): TurnoutLayout;
+  /**
+   * Magisk blyant: gjør en frihåndsstrek om til rettlinjer og sirkelkurver som ligger nær streken
+   * og følger reglene. Fast algoritme – samme strek gir samme resultat. Endrer ingenting i modellen.
+   */
+  fitAlignment(input: FitInput): FitResult;
   dimensionLayout(
     spec: DimensionSpec,
     resolveTarget: (id: string) => TrackGeometry | undefined,

@@ -1,5 +1,6 @@
 import { TOLERANCES, type GeometryEngine } from '@railcad/geometry-api';
 import { dimensionLayout } from './dimension';
+import { fitAlignment } from './fit';
 import { snap } from './snap';
 import { crossingLayout } from './crossing';
 import { findIntersections } from './intersect';
@@ -52,4 +53,5 @@ export const geometryEngine: GeometryEngine = {
   findIntersections,
   crossingLayout,
   scissorsPlan,
+  fitAlignment,
 };
