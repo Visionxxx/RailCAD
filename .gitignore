@@ -8,3 +8,8 @@ playwright-report/
 *.log
 .DS_Store
 .env
+
+# Lokale/personlige filer
+AGENTS.md
+.claude/
+scripts/generate-hensetting-grorud-v4.ts
